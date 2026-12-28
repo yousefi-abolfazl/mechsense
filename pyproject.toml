@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mechsense"
+version = "0.1.0"
+description = "Vibration analysis and bearing fault detection in Python"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+authors = [{ name = "Abolfazl Yousefi" }]
+keywords = ["vibration", "bearing", "fault-detection", "predictive-maintenance", "fft"]
+dependencies = [
+    "numpy>=1.24",
+    "matplotlib>=3.7",
+]
+
+[project.optional-dependencies]
+app = ["streamlit>=1.30"]
+dev = ["pytest>=7"]
+
+[project.scripts]
+mechsense = "mechsense.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/yousefi-abolfazl/mechsense"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
