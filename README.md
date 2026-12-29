@@ -9,6 +9,8 @@ up in your machine.
 
 ![MechSense demo: synthetic outer-race fault, BPFO peak detected](docs/example.svg)
 
+![Raw FFT vs envelope spectrum: BPFO peak 8.8x above noise in raw FFT, 105.5x in envelope spectrum](docs/envelope-vs-fft.png)
+
 ## Why
 
 Rolling-element bearings announce their failures in the vibration
@@ -25,6 +27,10 @@ built-in synthetic signal generator.
   shaft speed, using the standard kinematic formulas.
 - **Peak detection** — searches a tolerance window around each defect
   frequency and compares the strongest peak with the local noise floor.
+- **Envelope spectrum** — Hilbert demodulation of a resonance band, the
+  standard technique for early-stage faults whose impacts only modulate
+  a high-frequency resonance; on the synthetic BPFO demo the defect peak
+  stands ~105× above the noise floor, vs ~9× in the raw FFT.
 - **Annotated plots** — time signal plus log-scale FFT spectrum with the
   four defect frequencies marked (detected ones highlighted).
 - **Synthetic data** — healthy, outer-race (BPFO) and inner-race (BPFI)
@@ -78,6 +84,11 @@ from mechsense import SKF_6205, detect_faults, generate_signal
 time, signal = generate_signal("bpfo", fs=10_000, shaft_rpm=1800)
 report = detect_faults(signal, fs=10_000, geometry=SKF_6205, shaft_rpm=1800)
 print(report.summary())
+
+# Early-stage fault? Search the envelope spectrum instead:
+report = detect_faults(
+    signal, fs=10_000, geometry=SKF_6205, shaft_rpm=1800, method="envelope"
+)
 ```
 
 ## Streamlit demo
@@ -110,7 +121,9 @@ Defaults match an SKF 6205 (9 balls, d = 7.94 mm, D = 39.04 mm).
 
 ## How detection works
 
-1. Hann-windowed FFT amplitude spectrum of the recording.
+1. Hann-windowed FFT amplitude spectrum of the recording — or, with
+   `method="envelope"`, the envelope spectrum: band-pass a resonance
+   band, take its Hilbert envelope, and FFT that.
 2. For each defect frequency, find the strongest peak within
    `max(2 Hz, 2% of f)`.
 3. Compare it with the median amplitude of the surrounding band
@@ -121,7 +134,7 @@ Defaults match an SKF 6205 (9 balls, d = 7.94 mm, D = 39.04 mm).
 
 - [x] Fault-frequency math, synthetic signals, FFT peak detection
 - [x] CLI + Streamlit demo
-- [ ] Envelope (demodulation) spectrum analysis for early-stage faults
+- [x] Envelope (demodulation) spectrum analysis for early-stage faults
 - [ ] Harmonic/sideband scoring (2×BPFO, BPFI ± shaft speed, …)
 - [ ] ML anomaly detection on spectral features (phase 2)
 - [ ] Real bearing dataset examples (e.g. CWRU) and severity trending
