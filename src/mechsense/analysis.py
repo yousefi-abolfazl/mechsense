@@ -1,4 +1,4 @@
-"""FFT spectrum computation and bearing-fault peak detection."""
+"""FFT and envelope spectrum computation and bearing-fault detection."""
 
 from __future__ import annotations
 
@@ -29,6 +29,59 @@ def compute_spectrum(
     amplitude[0] /= 2.0  # DC bin is not doubled
     freqs = np.fft.rfftfreq(len(signal), d=1.0 / fs)
     return freqs, amplitude
+
+
+def _analytic_signal(signal: np.ndarray) -> np.ndarray:
+    """Analytic signal via the FFT Hilbert transform (no SciPy needed)."""
+    n = len(signal)
+    spectrum = np.fft.fft(signal)
+    multiplier = np.zeros(n)
+    multiplier[0] = 1.0
+    if n % 2 == 0:
+        multiplier[n // 2] = 1.0
+        multiplier[1 : n // 2] = 2.0
+    else:
+        multiplier[1 : (n + 1) // 2] = 2.0
+    return np.fft.ifft(spectrum * multiplier)
+
+
+def compute_envelope_spectrum(
+    signal: np.ndarray,
+    fs: float,
+    *,
+    band: tuple[float, float] | None = None,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Envelope (demodulation) spectrum of ``signal`` sampled at ``fs`` Hz.
+
+    Early bearing faults hide as weak impacts that excite a structural
+    resonance, so the defect frequency barely shows in the raw FFT. The
+    envelope spectrum first isolates a resonance band (``band``, in Hz;
+    by default everything above 10% of Nyquist, which drops shaft
+    harmonics), takes the Hilbert envelope of that band, and returns the
+    FFT of the envelope — where the impact repetition rate, i.e. the
+    defect frequency, stands out as a clear low-frequency peak.
+    """
+    signal = np.asarray(signal, dtype=float)
+    if signal.ndim != 1 or len(signal) < 4:
+        raise ValueError("signal must be a 1-D array with at least 4 samples")
+    if fs <= 0:
+        raise ValueError("fs must be positive")
+
+    nyquist = fs / 2.0
+    low, high = band if band is not None else (0.1 * nyquist, nyquist)
+    if not 0.0 <= low < high <= nyquist:
+        raise ValueError(
+            f"band must satisfy 0 <= low < high <= {nyquist:g} Hz, "
+            f"got ({low:g}, {high:g})"
+        )
+
+    # Brick-wall band-pass in the frequency domain, then demodulate.
+    spectrum = np.fft.rfft(signal - signal.mean())
+    freqs = np.fft.rfftfreq(len(signal), d=1.0 / fs)
+    spectrum[(freqs < low) | (freqs > high)] = 0.0
+    filtered = np.fft.irfft(spectrum, n=len(signal))
+    envelope = np.abs(_analytic_signal(filtered))
+    return compute_spectrum(envelope, fs)
 
 
 @dataclass(frozen=True)
@@ -104,6 +157,8 @@ def detect_faults(
     tolerance_rel: float = 0.02,
     tolerance_hz: float = 2.0,
     snr_threshold: float = 6.0,
+    method: str = "fft",
+    band: tuple[float, float] | None = None,
 ) -> AnalysisReport:
     """Look for spectral peaks at the bearing defect frequencies.
 
@@ -112,8 +167,18 @@ def detect_faults(
     compared with the median amplitude of a surrounding band. The fault
     is reported when the peak stands at least ``snr_threshold`` times
     above that local noise floor.
+
+    ``method="fft"`` (default) searches the raw amplitude spectrum.
+    ``method="envelope"`` searches the envelope spectrum instead, which
+    reveals early-stage faults whose impacts only modulate a resonance;
+    ``band`` optionally picks that resonance band in Hz.
     """
-    freqs, amplitude = compute_spectrum(signal, fs)
+    if method == "fft":
+        freqs, amplitude = compute_spectrum(signal, fs)
+    elif method == "envelope":
+        freqs, amplitude = compute_envelope_spectrum(signal, fs, band=band)
+    else:
+        raise ValueError(f"method must be 'fft' or 'envelope', got {method!r}")
     characteristic = fault_frequencies(geometry, shaft_rpm)
 
     findings = []

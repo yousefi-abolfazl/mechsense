@@ -1,6 +1,12 @@
 """MechSense — vibration analysis and bearing fault detection in Python."""
 
-from .analysis import AnalysisReport, FaultFinding, compute_spectrum, detect_faults
+from .analysis import (
+    AnalysisReport,
+    FaultFinding,
+    compute_envelope_spectrum,
+    compute_spectrum,
+    detect_faults,
+)
 from .bearing import (
     SKF_6205,
     BearingGeometry,
@@ -9,7 +15,7 @@ from .bearing import (
 )
 from .synthetic import generate_signal
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 __all__ = [
     "AnalysisReport",
@@ -18,6 +24,7 @@ __all__ = [
     "FaultFinding",
     "SKF_6205",
     "__version__",
+    "compute_envelope_spectrum",
     "compute_spectrum",
     "detect_faults",
     "fault_frequencies",
