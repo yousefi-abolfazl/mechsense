@@ -27,6 +27,13 @@ built-in synthetic signal generator.
   shaft speed, using the standard kinematic formulas.
 - **Peak detection** — searches a tolerance window around each defect
   frequency and compares the strongest peak with the local noise floor.
+- **Harmonic/sideband scoring** — each finding also searches the
+  harmonic series 2f/3f/4f (plus BPFI ± shaft-speed and BSF ± FTF
+  sidebands) and grades confidence: `confirmed` (≥2 supporting
+  peaks), `likely` (1), or `unconfirmed-single-peak` (0 — what a lone
+  deterministic rig line sitting on a defect frequency looks like).
+![Harmonic/sideband scoring: confirmed fault family vs lone unconfirmed line](docs/harmonic-scoring.png)
+
 - **Envelope spectrum** — Hilbert demodulation of a resonance band, the
   standard technique for early-stage faults whose impacts only modulate
   a high-frequency resonance; on the synthetic BPFO demo the defect peak
@@ -62,10 +69,10 @@ mechsense demo --fault bpfo --plot example.png
 
 ```text
 Characteristic frequencies (Hz): BPFO=107.5, BPFI=162.5, BSF=70.7, FTF=11.9
-Peak near BPFO detected: 108.0 Hz (expected 107.5 Hz, 8.8x above noise floor)
+Peak near BPFO detected: 108.0 Hz (expected 107.5 Hz, 8.8x above noise floor); confidence: confirmed — harmonic support: 2x at 215.0 Hz (11.7x noise floor), 3x at 323.0 Hz (10.4x noise floor), 4x at 430.0 Hz (10.4x noise floor)
 No significant peak near BPFI (expected 162.5 Hz, strongest nearby 161.0 Hz at 1.3x noise floor)
 ...
-Conclusion: possible bearing fault indicated by BPFO.
+Conclusion: possible bearing fault indicated by BPFO (harmonic-confirmed: BPFO).
 ```
 
 Analyze your own recording:
@@ -109,15 +116,20 @@ no tuning was needed. Three 0 HP drive-end records, envelope method:
 | Record | Condition | Result |
 |---|---|---|
 | `97.mat` (Normal_0, 1796 rpm) | healthy | no defect peak (BPFO 1.8×, BPFI 2.5× noise floor) |
-| `130.mat` (OR007@6_0, 1796 rpm) | 0.007″ outer-race fault | BPFO peak at 107.6 Hz (expected 107.3 Hz), ~700× noise floor, harmonics at 2×/3×/4× |
-| `105.mat` (IR007_0, 1797 rpm) | 0.007″ inner-race fault | BPFI peak at 161.7 Hz (expected 162.2 Hz), ~257× noise floor |
+| `130.mat` (OR007@6_0, 1796 rpm) | 0.007″ outer-race fault | BPFO peak at 107.6 Hz (expected 107.3 Hz), ~700× noise floor, harmonic-confirmed: 2×/3×/4× at ~487×/339×/298× |
+| `105.mat` (IR007_0, 1797 rpm) | 0.007″ inner-race fault | BPFI peak at 161.7 Hz (expected 162.2 Hz), ~257× noise floor, harmonic-confirmed: 2×/3×/4× at ~90×/63×/28×, BPFI ± shaft-speed sidebands at ~29×/16× |
 
 ![Envelope spectra of healthy, outer-race and inner-race CWRU records](docs/cwru-validation.png)
 
 One honest caveat: the raw-FFT method false-alarms on this rig — it
 reports BPFO/BPFI peaks even on the healthy record, because
-deterministic rig lines sit near 107.6 and 161.7 Hz. Envelope
-demodulation is what separates defect impacts from those lines, which
+deterministic rig lines sit near 107.6 and 161.7 Hz. Harmonic scoring
+does not rescue the raw FFT here: those rig lines carry harmonic
+families of their own (on the healthy record the raw BPFO line is
+~16× with 2×/3×/4× support and the BPFI line ~232× with harmonics
+and sidebands), so they still grade `confirmed`. Harmonic scoring
+flags a *lone* line as `unconfirmed-single-peak`; separating periodic
+rig lines from defect impacts is the envelope spectrum's job, which
 is why `method="envelope"` is the recommended default for real data.
 
 Reproduce it (downloads the records from CWRU on demand; nothing is
@@ -164,13 +176,21 @@ Defaults match an SKF 6205 (9 balls, d = 7.94 mm, D = 39.04 mm).
 3. Compare it with the median amplitude of the surrounding band
    (local noise floor). A peak at least 6× the noise floor is reported
    as detected.
+4. Score the peak family: search harmonics 2f/3f/4f and, where the
+   physics predicts amplitude modulation, sidebands (BPFI ± shaft
+   frequency, BSF ± FTF), each with the same tolerance window and
+   noise-floor logic. A real defect repeats every defect period, so
+   it produces that whole family; a lone deterministic rig line that
+   happens to sit on a defect frequency does not. The finding's
+   `confidence` is `confirmed` with ≥2 supporting peaks, `likely`
+   with 1, and `unconfirmed-single-peak` with none.
 
 ## Roadmap
 
 - [x] Fault-frequency math, synthetic signals, FFT peak detection
 - [x] CLI + Streamlit demo
 - [x] Envelope (demodulation) spectrum analysis for early-stage faults
-- [ ] Harmonic/sideband scoring (2×BPFO, BPFI ± shaft speed, …)
+- [x] Harmonic/sideband scoring (2×BPFO, BPFI ± shaft speed, …)
 - [ ] ML anomaly detection on spectral features (phase 2)
 - [x] Real bearing dataset examples (CWRU) — see `examples/cwru_example.py`
 - [ ] Severity trending
