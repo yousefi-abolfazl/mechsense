@@ -3,6 +3,7 @@
 from .analysis import (
     AnalysisReport,
     FaultFinding,
+    SupportingPeak,
     compute_envelope_spectrum,
     compute_spectrum,
     detect_faults,
@@ -15,7 +16,7 @@ from .bearing import (
 )
 from .synthetic import generate_signal
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 
 __all__ = [
     "AnalysisReport",
@@ -23,6 +24,7 @@ __all__ = [
     "CharacteristicFrequencies",
     "FaultFinding",
     "SKF_6205",
+    "SupportingPeak",
     "__version__",
     "compute_envelope_spectrum",
     "compute_spectrum",
