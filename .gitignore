@@ -4,3 +4,6 @@ __pycache__/
 .venv/
 dist/
 build/
+
+# Downloaded datasets (e.g. CWRU) are fetched on demand, never vendored
+*.mat

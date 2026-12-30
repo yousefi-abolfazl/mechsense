@@ -98,6 +98,41 @@ pip install -e ".[app]"
 streamlit run app/streamlit_app.py
 ```
 
+## Real data: CWRU bearing dataset
+
+MechSense was validated on real recordings from the
+[CWRU Bearing Data Center](https://engineering.case.edu/bearingdatacenter)
+(Case Western Reserve University). The drive-end bearing on that rig is
+an SKF 6205-2RS JEM — the same geometry as the `SKF_6205` default — so
+no tuning was needed. Three 0 HP drive-end records, envelope method:
+
+| Record | Condition | Result |
+|---|---|---|
+| `97.mat` (Normal_0, 1796 rpm) | healthy | no defect peak (BPFO 1.8×, BPFI 2.5× noise floor) |
+| `130.mat` (OR007@6_0, 1796 rpm) | 0.007″ outer-race fault | BPFO peak at 107.6 Hz (expected 107.3 Hz), ~700× noise floor, harmonics at 2×/3×/4× |
+| `105.mat` (IR007_0, 1797 rpm) | 0.007″ inner-race fault | BPFI peak at 161.7 Hz (expected 162.2 Hz), ~257× noise floor |
+
+![Envelope spectra of healthy, outer-race and inner-race CWRU records](docs/cwru-validation.png)
+
+One honest caveat: the raw-FFT method false-alarms on this rig — it
+reports BPFO/BPFI peaks even on the healthy record, because
+deterministic rig lines sit near 107.6 and 161.7 Hz. Envelope
+demodulation is what separates defect impacts from those lines, which
+is why `method="envelope"` is the recommended default for real data.
+
+Reproduce it (downloads the records from CWRU on demand; nothing is
+vendored here):
+
+```bash
+pip install scipy   # only to read the .mat files
+python examples/cwru_example.py --plot cwru.png
+```
+
+Note the example handles two dataset quirks: the normal baseline
+record is sampled at 48 kHz (the fault records at 12 kHz), and some
+files carry leftover variables from neighbouring records, so channels
+are selected by exact name.
+
 ## Bearing geometry inputs
 
 | Input | Meaning |
@@ -137,7 +172,8 @@ Defaults match an SKF 6205 (9 balls, d = 7.94 mm, D = 39.04 mm).
 - [x] Envelope (demodulation) spectrum analysis for early-stage faults
 - [ ] Harmonic/sideband scoring (2×BPFO, BPFI ± shaft speed, …)
 - [ ] ML anomaly detection on spectral features (phase 2)
-- [ ] Real bearing dataset examples (e.g. CWRU) and severity trending
+- [x] Real bearing dataset examples (CWRU) — see `examples/cwru_example.py`
+- [ ] Severity trending
 
 ## Tests
 
