@@ -15,6 +15,14 @@ from .bearing import (
     fault_frequencies,
 )
 from .synthetic import generate_signal
+from .trending import (
+    SEVERITY_LEVELS,
+    FaultTrend,
+    TrendReport,
+    severity_level,
+    trend_severity,
+    trend_signals,
+)
 
 __version__ = "0.4.0"
 
@@ -23,12 +31,18 @@ __all__ = [
     "BearingGeometry",
     "CharacteristicFrequencies",
     "FaultFinding",
+    "FaultTrend",
+    "SEVERITY_LEVELS",
     "SKF_6205",
     "SupportingPeak",
+    "TrendReport",
     "__version__",
     "compute_envelope_spectrum",
     "compute_spectrum",
     "detect_faults",
     "fault_frequencies",
     "generate_signal",
+    "severity_level",
+    "trend_severity",
+    "trend_signals",
 ]

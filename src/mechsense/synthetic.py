@@ -24,6 +24,7 @@ def generate_signal(
     geometry: BearingGeometry = SKF_6205,
     noise_std: float = 0.05,
     seed: int = 42,
+    fault_amplitude: float = 1.0,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Generate a synthetic vibration signal.
 
@@ -36,6 +37,11 @@ def generate_signal(
         geometry: Bearing geometry used to place the defect frequency.
         noise_std: Standard deviation of additive Gaussian noise.
         seed: Random seed for reproducibility.
+        fault_amplitude: Scale of the defect impulse train (1.0 is the
+            usual demo fault). Values below 1 model an earlier-stage
+            defect whose impacts are weaker; sweeping it with a fixed
+            seed gives a synthetic degradation series for severity
+            trending. Ignored for ``"healthy"``.
 
     Returns:
         ``(time, acceleration)`` arrays.
@@ -45,6 +51,8 @@ def generate_signal(
         raise ValueError(f"fault must be one of {FAULT_TYPES}, got {fault!r}")
     if fs <= 0 or duration <= 0:
         raise ValueError("fs and duration must be positive")
+    if fault_amplitude < 0:
+        raise ValueError("fault_amplitude must not be negative")
 
     rng = np.random.default_rng(seed)
     n_samples = int(round(fs * duration))
@@ -61,7 +69,9 @@ def generate_signal(
     if fault != "healthy":
         freqs = fault_frequencies(geometry, shaft_rpm)
         defect_hz = freqs.bpfo if fault == "bpfo" else freqs.bpfi
-        signal = signal + _impulse_train(t, fs, defect_hz, shaft_hz, fault)
+        signal = signal + fault_amplitude * _impulse_train(
+            t, fs, defect_hz, shaft_hz, fault
+        )
 
     signal = signal + rng.normal(0.0, noise_std, size=n_samples)
     return t, signal
