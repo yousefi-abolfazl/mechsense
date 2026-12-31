@@ -38,8 +38,15 @@ built-in synthetic signal generator.
   standard technique for early-stage faults whose impacts only modulate
   a high-frequency resonance; on the synthetic BPFO demo the defect peak
   stands ~105× above the noise floor, vs ~9× in the raw FFT.
+- **Severity trending** — feed a time-ordered series of recordings of
+  the same bearing and get, per defect frequency, the envelope peak
+  SNR history, its log-scale trend slope and direction
+  (`rising`/`falling`/`stable`), growth versus the baseline
+  measurements, and a plain severity level
+  (`normal`/`watch`/`warning`/`alarm`).
 - **Annotated plots** — time signal plus log-scale FFT spectrum with the
-  four defect frequencies marked (detected ones highlighted).
+  four defect frequencies marked (detected ones highlighted), and
+  log-scale severity-trend plots with the level boundaries marked.
 - **Synthetic data** — healthy, outer-race (BPFO) and inner-race (BPFI)
   fault signals with shaft harmonics, resonance bursts and noise, so the
   whole pipeline is testable without hardware.
@@ -96,6 +103,26 @@ print(report.summary())
 report = detect_faults(
     signal, fs=10_000, geometry=SKF_6205, shaft_rpm=1800, method="envelope"
 )
+
+# Repeated recordings of the same bearing? Trend the severity.
+# (Synthetic stand-in: a fault whose impacts grow measurement by
+# measurement. With real data, pass your recordings and their times
+# in days/weeks instead.)
+from mechsense import trend_signals
+
+signals = [
+    generate_signal(
+        "bpfo", fs=10_000, duration=2.0, shaft_rpm=1800,
+        fault_amplitude=amplitude,
+    )[1]
+    for amplitude in (0.02, 0.05, 0.1, 0.2, 0.4, 1.0)
+]
+trend = trend_signals(signals, fs=10_000, geometry=SKF_6205, shaft_rpm=1800)
+print(trend.summary())
+# BPFO: SNR 2.2x -> 209.8x over 6 measurements (growth 95.6x vs
+# baseline, slope +0.410 log10/time unit, rising); latest level: alarm
+# ...
+# Conclusion: severity alarm for BPFO (rising: BPFO).
 ```
 
 ## Streamlit demo
@@ -145,6 +172,73 @@ record is sampled at 48 kHz (the fault records at 12 kHz), and some
 files carry leftover variables from neighbouring records, so channels
 are selected by exact name.
 
+## Severity trending
+
+One recording answers "is there a defect peak?"; trending answers
+"is it getting worse, and how fast?". `trend_signals` runs the
+envelope detector on a time-ordered series of recordings of the
+*same* bearing and tracks each defect peak's SNR (peak amplitude over
+local noise floor) across the series; `trend_severity` does the same
+from precomputed `AnalysisReport`s. Per fault you get:
+
+- the SNR and peak-amplitude history, and the severity level at each
+  point;
+- a trend slope fitted to `log10(SNR)` against time (SNR growth is
+  multiplicative, so +0.3/week means roughly doubling every week),
+  called `rising`/`falling` only when the fitted change across the
+  series exceeds 2×, so healthy noise wobble reads as `stable`;
+- growth versus the baseline (median of the first measurements —
+  pass `baseline_points` if the series starts with a known-healthy
+  period), for both SNR and raw peak amplitude, so a moving noise
+  floor cannot fake a severity claim on its own;
+- a plain latest level from the SNR, in multiples of the 6×
+  detection threshold: `normal` (< 6×), `watch` (< 18×), `warning`
+  (< 60×), `alarm` (≥ 60×). These bands are a transparent triage
+  heuristic, not an absolute vibration standard like ISO 10816: SNR
+  depends on sensor, mounting and noise floor, so levels are only
+  comparable within one installation measured the same way. Growth
+  versus the bearing's own baseline is the number that travels.
+
+Synthetic validation (outer-race impacts growing 0.02× → 1.0×, same
+seed): envelope BPFO SNR rises monotonically
+2.2× → 3.6× → 10.3× → 30.0× → 75.9× → 209.8×, levels
+`normal → normal → watch → warning → alarm → alarm`, direction
+`rising`, growth 95.6× versus baseline — while a healthy series with
+varying noise stays flat (`stable`, `normal`, no alarm) and the
+other three frequencies stay quiet throughout the degradation.
+
+![Severity trending: synthetic degradation rises monotonically; CWRU fault-size severity does not](docs/severity-trending.png)
+
+On real CWRU data the same code was run across the drive-end
+outer-race fault sizes at 6:00, 0 HP (envelope BPFO SNR):
+
+| Record | Condition | Envelope BPFO SNR | Level |
+|---|---|---|---|
+| `97.mat` (Normal_0) | healthy | 1.8× | normal |
+| `130.mat` (OR007@6_0) | 0.007″ outer-race fault | 699.6× | alarm |
+| `197.mat` (OR014@6_0) | 0.014″ outer-race fault | 5.0× | normal |
+| `234.mat` (OR021@6_0) | 0.021″ outer-race fault | 92.9× | alarm |
+
+Read that table honestly: severity is **not** monotonic in seeded
+fault diameter. These are four different bearings, not one bearing
+degrading over time, and the 0.014″ record is genuinely quiet
+(drive-end RMS 0.10, vs 0.67 for 0.007″ and 0.58 for 0.021″); its
+BPFO fundamental sits below the detection threshold even though its
+harmonics show (2×/3×/4× at ~6.5×/12.6×/8.5×). The trend report
+says so itself — BPFO reads `rising (non-monotonic)`, because a
+fitted slope must not hide a dip in the middle. Fault diameter is
+not a severity time series; trending earns its keep on repeated
+measurements of the same bearing, and a single quiet snapshot is
+not proof of a healthy one.
+
+Reproduce it:
+
+```bash
+python examples/trending_example.py --plot trend.png          # synthetic
+pip install scipy   # only to read the .mat files
+python examples/trending_example.py --cwru --plot trend.png   # + CWRU
+```
+
 ## Bearing geometry inputs
 
 | Input | Meaning |
@@ -184,6 +278,11 @@ Defaults match an SKF 6205 (9 balls, d = 7.94 mm, D = 39.04 mm).
    happens to sit on a defect frequency does not. The finding's
    `confidence` is `confirmed` with ≥2 supporting peaks, `likely`
    with 1, and `unconfirmed-single-peak` with none.
+5. For a series of recordings, severity trending repeats the envelope
+   measurement per recording and fits `log10(SNR)` against time per
+   defect frequency, reporting slope/direction, growth versus the
+   baseline measurements, and a plain severity level (see
+   [Severity trending](#severity-trending)).
 
 ## Roadmap
 
@@ -193,7 +292,7 @@ Defaults match an SKF 6205 (9 balls, d = 7.94 mm, D = 39.04 mm).
 - [x] Harmonic/sideband scoring (2×BPFO, BPFI ± shaft speed, …)
 - [ ] ML anomaly detection on spectral features (phase 2)
 - [x] Real bearing dataset examples (CWRU) — see `examples/cwru_example.py`
-- [ ] Severity trending
+- [x] Severity trending — see `examples/trending_example.py`
 
 ## Tests
 
