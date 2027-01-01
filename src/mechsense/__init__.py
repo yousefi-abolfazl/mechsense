@@ -8,6 +8,7 @@ from .analysis import (
     compute_spectrum,
     detect_faults,
 )
+from .anomaly import AnomalyDetector, AnomalyResult, extract_features
 from .bearing import (
     SKF_6205,
     BearingGeometry,
@@ -24,10 +25,12 @@ from .trending import (
     trend_signals,
 )
 
-__version__ = "0.4.0"
+__version__ = "0.6.0"
 
 __all__ = [
     "AnalysisReport",
+    "AnomalyDetector",
+    "AnomalyResult",
     "BearingGeometry",
     "CharacteristicFrequencies",
     "FaultFinding",
@@ -40,6 +43,7 @@ __all__ = [
     "compute_envelope_spectrum",
     "compute_spectrum",
     "detect_faults",
+    "extract_features",
     "fault_frequencies",
     "generate_signal",
     "severity_level",
