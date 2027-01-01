@@ -44,6 +44,10 @@ built-in synthetic signal generator.
   (`rising`/`falling`/`stable`), growth versus the baseline
   measurements, and a plain severity level
   (`normal`/`watch`/`warning`/`alarm`).
+- **Anomaly detection** — learn a healthy baseline from recordings of
+  one machine (no fault labels needed) and score new recordings by how
+  far their features (RMS, kurtosis, crest factor, envelope SNR at the
+  four defect frequencies) sit from it, with the driving features named.
 - **Annotated plots** — time signal plus log-scale FFT spectrum with the
   four defect frequencies marked (detected ones highlighted), and
   log-scale severity-trend plots with the level boundaries marked.
@@ -239,6 +243,39 @@ pip install scipy   # only to read the .mat files
 python examples/trending_example.py --cwru --plot trend.png   # + CWRU
 ```
 
+## Anomaly detection
+
+The defect detector needs to know where to look; anomaly detection
+learns what *healthy* looks like for one machine and flags recordings
+that stop resembling it -- no fault labels required. `AnomalyDetector`
+fits a robust baseline (median and MAD per feature) on healthy
+recordings, then scores new ones by the root-mean-square of their
+clipped robust z-scores across seven features: log RMS, excess
+kurtosis, crest factor, and log10 envelope SNR at BPFO/BPFI/BSF/FTF.
+Every result names its strongest contributing features, so a flag
+explains itself ("`log10_snr_bpfo` z=+15.3") instead of being a black
+box. No scikit-learn dependency -- the model is transparent arithmetic.
+
+Synthetic validation (baseline: 12 healthy recordings, scores
+0.54-1.68, threshold 3.36): a held-out healthy recording scores 1.56
+(normal); an outer-race fault scores 6.14 at 0.2x amplitude, 15.96 at
+0.5x and 29.72 at 1.0x; an inner-race fault scores 28.27. Read the
+limit honestly: very weak faults (0.05x-0.1x amplitude, scores
+1.20-3.19) still pass as normal -- the envelope detector's BPFO
+z-score is already +7.8 at 0.1x, but the combined score has not
+crossed the threshold yet. Anomaly detection complements the defect
+detector; it does not replace it, and the baseline must come from the
+same machine, sensor and operating condition or ordinary changes in
+speed or load will flag as anomalies.
+
+![Anomaly scores: held-out healthy under threshold, faults far above](docs/anomaly-detection.png)
+
+Reproduce it:
+
+```bash
+python examples/anomaly_example.py --plot anomaly.png
+```
+
 ## Bearing geometry inputs
 
 | Input | Meaning |
@@ -290,7 +327,7 @@ Defaults match an SKF 6205 (9 balls, d = 7.94 mm, D = 39.04 mm).
 - [x] CLI + Streamlit demo
 - [x] Envelope (demodulation) spectrum analysis for early-stage faults
 - [x] Harmonic/sideband scoring (2×BPFO, BPFI ± shaft speed, …)
-- [ ] ML anomaly detection on spectral features (phase 2)
+- [x] Anomaly detection on spectral features — see `examples/anomaly_example.py`
 - [x] Real bearing dataset examples (CWRU) — see `examples/cwru_example.py`
 - [x] Severity trending — see `examples/trending_example.py`
 
